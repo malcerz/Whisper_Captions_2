@@ -1,0 +1,166 @@
+name: Build Whisper Captions 2 APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+env:
+  WHISPER_COMMIT: 52a939a2a762224e255d366c1182b2af4dd1a032
+  APP_VERSION: v2.2.0
+  RELEASE_TAG: v2.2.0
+  ANDROID_PROJECT: whisper.cpp/examples/whisper.android.java
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout samodzielnego repozytorium
+        uses: actions/checkout@v6
+
+      - name: Jednorazowo przenieś kompletny projekt z Whisper_app
+        shell: bash
+        run: |
+          set -euo pipefail
+          if test -f overlay/app/build.gradle; then
+            echo "Źródła aplikacji są już w tym repozytorium."
+            exit 0
+          fi
+
+          SOURCE_DIR="$RUNNER_TEMP/whisper-captions-2-source"
+          git clone --depth 1 --single-branch --branch whisper-captions-2 \
+            https://github.com/malcerz/Whisper_app.git "$SOURCE_DIR"
+          rsync -a --exclude='.git/' --exclude='.github/' --exclude='out/' \
+            "$SOURCE_DIR/" "$GITHUB_WORKSPACE/"
+
+          cat > README_PL.md <<'README'
+          # Whisper Captions 2
+
+          Osobna aplikacja Android (`pl.whisperfiles2`) z teleprompterem,
+          nagrywaniem wideo z dźwiękiem i generowaniem napisów do MP4.
+
+          ## Funkcje
+
+          - Edycja scenariusza telepromptera.
+          - Nagrywanie filmu MP4 do Movies/WhisperCaptions2.
+          - Wyświetlanie ustawianej liczby słów scenariusza (3–30).
+          - Automatyczne przesuwanie tekstu na podstawie aktywności mowy,
+            niezależnie od treści wypowiadanych słów.
+          - Opcje dostrajania progów detekcji i pauz podczas nagrywania.
+          - Transkrypcja WAV/MP4 offline z wybranym modelem Whisper,
+            edycja i wypalanie napisów do MP4.
+
+          ## Kompilacja
+
+          Actions → Build Whisper Captions 2 APK → Run workflow (main).
+          APK pojawi się jako artefakt oraz w GitHub Releases.
+
+          Wymagania: Android SDK 36, NDK 25.2.9519653, Java 17, arm64-v8a.
+          whisper.cpp: commit 52a939a2a762224e255d366c1182b2af4dd1a032.
+          README
+
+          cat > PROJECT_INFO.txt <<'INFO'
+          Whisper Captions 2 v2.2.0 (Android, arm64-v8a)
+          Repository: malcerz/Whisper_Captions_2
+          Android applicationId: pl.whisperfiles2
+          Teleprompter with manually tuneable voice-activity word counter.
+          CameraX video recording with audio, MP4 in Movies/WhisperCaptions2.
+          WAV/MP4 offline transcription and subtitle editing/burning.
+          Whisper base commit: 52a939a2a762224e255d366c1182b2af4dd1a032
+          Android compileSdk 36; NDK 25.2.9519653; Java 17.
+          INFO
+
+          sed -i \
+            -e 's/\$Version = "0\.5\.2"/\$Version = "2.2.0"/' \
+            -e 's/Whisper Files/Whisper Captions 2/g' \
+            -e 's/WhisperFiles/WhisperCaptions2/g' \
+            build_windows.ps1
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Import standalone Whisper Captions 2 v2.2.0 sources"
+          git push origin HEAD:main
+          echo "Przeniesiono źródła, pliki binarne modelu VAD i ikonę."
+
+      - name: Ustaw Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Ustaw Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: >-
+            platform-tools
+            platforms;android-36
+            build-tools;36.0.0
+            ndk;25.2.9519653
+            cmake;3.22.1
+
+      - name: Skonfiguruj Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Pobierz przypięte źródła whisper.cpp
+        shell: bash
+        run: |
+          git clone https://github.com/ggml-org/whisper.cpp.git whisper.cpp
+          git -C whisper.cpp checkout --detach "$WHISPER_COMMIT"
+
+      - name: Nałóż overlay aplikacji i konfigurację Gradle
+        shell: bash
+        run: |
+          rm -rf "$ANDROID_PROJECT/app/src/main/java"
+          mkdir -p "$ANDROID_PROJECT/app/src/main/java"
+          cp -a overlay/app/. "$ANDROID_PROJECT/app/"
+          cp root-patches/build.gradle "$ANDROID_PROJECT/build.gradle"
+          cp root-patches/gradle.properties "$ANDROID_PROJECT/gradle.properties"
+          cp root-patches/gradle-wrapper.properties \
+            "$ANDROID_PROJECT/gradle/wrapper/gradle-wrapper.properties"
+          SDK_DIR="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          test -n "$SDK_DIR"
+          printf 'sdk.dir=%s\n' "$SDK_DIR" > "$ANDROID_PROJECT/local.properties"
+          chmod +x "$ANDROID_PROJECT/gradlew"
+
+      - name: Testy, lint i kompilacja APK
+        shell: bash
+        working-directory: ${{ env.ANDROID_PROJECT }}
+        run: |
+          ./gradlew --no-daemon clean test lint :app:assembleDebug :app:assembleRelease
+
+      - name: Przygotuj artefakty APK
+        shell: bash
+        run: |
+          mkdir -p out
+          cp "$ANDROID_PROJECT/app/build/outputs/apk/debug/app-debug.apk" \
+            "out/WhisperCaptions2-$APP_VERSION-arm64-debug.apk"
+          cp "$ANDROID_PROJECT/app/build/outputs/apk/release/app-release.apk" \
+            "out/WhisperCaptions2-$APP_VERSION-arm64-release.apk"
+
+      - name: Zapisz APK jako artefakt
+        uses: actions/upload-artifact@v4
+        with:
+          name: WhisperCaptions2-${{ env.APP_VERSION }}-arm64
+          path: out/*.apk
+          if-no-files-found: error
+
+      - name: Utwórz GitHub Release
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK="out/WhisperCaptions2-$APP_VERSION-arm64-release.apk"
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "$APK" --clobber
+          else
+            gh release create "$RELEASE_TAG" "$APK" \
+              --target main \
+              --title "Whisper Captions 2 $APP_VERSION" \
+              --notes "Samodzielna aplikacja Android: teleprompter z opcjami strojenia, nagrywanie MP4 z dźwiękiem, edycja i wypalanie napisów."
+          fi
