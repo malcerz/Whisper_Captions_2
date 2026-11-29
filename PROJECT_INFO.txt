@@ -1,0 +1,8 @@
+Whisper Captions 2 v2.2.0 (Android, arm64-v8a)
+Repository: malcerz/Whisper_Captions_2
+Android applicationId: pl.whisperfiles2
+Teleprompter with manually tuneable voice-activity word counter.
+CameraX video recording with audio, MP4 in Movies/WhisperCaptions2.
+WAV/MP4 offline transcription and subtitle editing/burning.
+Whisper base commit: 52a939a2a762224e255d366c1182b2af4dd1a032
+Android compileSdk 36; NDK 25.2.9519653; Java 17.
