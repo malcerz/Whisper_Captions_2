@@ -133,6 +133,64 @@ jobs:
         run: |
           ./gradlew --no-daemon clean test lint :app:assembleDebug :app:assembleRelease
 
+      - name: Podpisz Release kluczem AndroidBrama (jeśli sekrety są dostępne)
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEYSTORE_BASE64" ]]; then
+            echo "::warning::Klucz developerski nie jest jeszcze dostępny. APK pozostaje podpisany kluczem debugowym."
+            exit 0
+          fi
+          for name in KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Brak sekretu podpisywania: $name"
+              exit 1
+            fi
+          done
+
+          umask 077
+          keyfile="$RUNNER_TEMP/whisper-captions-2-keystore.p12"
+          aligned="$RUNNER_TEMP/whisper-captions-2-aligned.apk"
+          signed="$RUNNER_TEMP/whisper-captions-2-signed.apk"
+          trap 'rm -f "$keyfile" "$aligned" "$signed"' EXIT
+
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keyfile"
+          if ! keytool -list -keystore "$keyfile" \
+            -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" >/dev/null 2>&1; then
+            echo "::error::Nie można zweryfikować keystore i aliasu."
+            exit 1
+          fi
+
+          build_tools="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools/36.0.0"
+          source="$ANDROID_PROJECT/app/build/outputs/apk/release/app-release.apk"
+          "$build_tools/zipalign" -p -f 4 "$source" "$aligned"
+          "$build_tools/apksigner" sign \
+            --ks "$keyfile" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEYSTORE_PASSWORD \
+            --key-pass env:KEY_PASSWORD \
+            --out "$signed" "$aligned"
+          "$build_tools/apksigner" verify --verbose "$signed"
+
+          expected="$(keytool -exportcert -keystore "$keyfile" \
+            -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" \
+            | sha256sum | awk '{print $1}')"
+          actual="$("$build_tools/apksigner" verify --print-certs "$signed" \
+            | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' \
+            | tr -d ':[:space:]')"
+          if [[ -z "$actual" || "$expected" != "$actual" ]]; then
+            echo "::error::Certyfikat APK nie jest zgodny z kluczem AndroidBrama."
+            exit 1
+          fi
+
+          cp "$signed" "$source"
+          echo "RELEASE_TAG=v2.2.0-signed" >> "$GITHUB_ENV"
+          echo "::notice::Release podpisany kluczem AndroidBrama; oddzielny tag v2.2.0-signed."
+
       - name: Przygotuj artefakty APK
         shell: bash
         run: |
