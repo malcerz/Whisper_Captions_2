@@ -28,12 +28,21 @@ public final class HomeActivity extends Activity {
     private TextView scriptPreview;
     private TextView lastRecording;
     private NumberPicker wordCountPicker;
+    private UpdateManager updateManager;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         buildUi();
         refreshScriptPreview();
+        updateManager = new UpdateManager(this);
+        updateManager.start();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (updateManager != null) updateManager.close();
+        super.onDestroy();
     }
 
     private void buildUi() {
@@ -63,6 +72,12 @@ public final class HomeActivity extends Activity {
         record.setOnClickListener(v -> startRecording());
         topButtons.addView(record, weighted());
         root.addView(topButtons);
+
+        Button updates = button("Sprawdź aktualizacje");
+        updates.setOnClickListener(v -> {
+            if (updateManager != null) updateManager.checkForUpdates(true);
+        });
+        root.addView(updates);
 
         LinearLayout countRow = new LinearLayout(this);
         countRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -159,6 +174,10 @@ public final class HomeActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == UpdateManager.REQUEST_ALLOW_INSTALL) {
+            if (updateManager != null) updateManager.onInstallPermissionResult(requestCode);
+            return;
+        }
         if (requestCode != RECORD_VIDEO || resultCode != RESULT_OK || data == null) return;
         Uri uri = data.getData();
         if (uri != null) {

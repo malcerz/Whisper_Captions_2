@@ -1,7 +1,7 @@
 $ErrorActionPreference = "Stop"
 
 $PinnedCommit = "52a939a2a762224e255d366c1182b2af4dd1a032"
-$Version = "2.2.0"
+$Version = "2.3.0"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Whisper = Join-Path $Root "whisper.cpp"
 $AndroidProject = Join-Path $Whisper "examples\whisper.android.java"

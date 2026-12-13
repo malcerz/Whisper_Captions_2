@@ -10,8 +10,8 @@ permissions:
 
 env:
   WHISPER_COMMIT: 52a939a2a762224e255d366c1182b2af4dd1a032
-  APP_VERSION: v2.2.0
-  RELEASE_TAG: v2.2.0
+  APP_VERSION: v2.3.0
+  RELEASE_TAG: v2.3.0
   ANDROID_PROJECT: whisper.cpp/examples/whisper.android.java
 
 jobs:
@@ -21,71 +21,6 @@ jobs:
     steps:
       - name: Checkout samodzielnego repozytorium
         uses: actions/checkout@v6
-
-      - name: Jednorazowo przenieś kompletny projekt z Whisper_app
-        shell: bash
-        run: |
-          set -euo pipefail
-          if test -f overlay/app/build.gradle; then
-            echo "Źródła aplikacji są już w tym repozytorium."
-            exit 0
-          fi
-
-          SOURCE_DIR="$RUNNER_TEMP/whisper-captions-2-source"
-          git clone --depth 1 --single-branch --branch whisper-captions-2 \
-            https://github.com/malcerz/Whisper_app.git "$SOURCE_DIR"
-          rsync -a --exclude='.git/' --exclude='.github/' --exclude='out/' \
-            "$SOURCE_DIR/" "$GITHUB_WORKSPACE/"
-
-          cat > README_PL.md <<'README'
-          # Whisper Captions 2
-
-          Osobna aplikacja Android (`pl.whisperfiles2`) z teleprompterem,
-          nagrywaniem wideo z dźwiękiem i generowaniem napisów do MP4.
-
-          ## Funkcje
-
-          - Edycja scenariusza telepromptera.
-          - Nagrywanie filmu MP4 do Movies/WhisperCaptions2.
-          - Wyświetlanie ustawianej liczby słów scenariusza (3–30).
-          - Automatyczne przesuwanie tekstu na podstawie aktywności mowy,
-            niezależnie od treści wypowiadanych słów.
-          - Opcje dostrajania progów detekcji i pauz podczas nagrywania.
-          - Transkrypcja WAV/MP4 offline z wybranym modelem Whisper,
-            edycja i wypalanie napisów do MP4.
-
-          ## Kompilacja
-
-          Actions → Build Whisper Captions 2 APK → Run workflow (main).
-          APK pojawi się jako artefakt oraz w GitHub Releases.
-
-          Wymagania: Android SDK 36, NDK 25.2.9519653, Java 17, arm64-v8a.
-          whisper.cpp: commit 52a939a2a762224e255d366c1182b2af4dd1a032.
-          README
-
-          cat > PROJECT_INFO.txt <<'INFO'
-          Whisper Captions 2 v2.2.0 (Android, arm64-v8a)
-          Repository: malcerz/Whisper_Captions_2
-          Android applicationId: pl.whisperfiles2
-          Teleprompter with manually tuneable voice-activity word counter.
-          CameraX video recording with audio, MP4 in Movies/WhisperCaptions2.
-          WAV/MP4 offline transcription and subtitle editing/burning.
-          Whisper base commit: 52a939a2a762224e255d366c1182b2af4dd1a032
-          Android compileSdk 36; NDK 25.2.9519653; Java 17.
-          INFO
-
-          sed -i \
-            -e 's/\$Version = "0\.5\.2"/\$Version = "2.2.0"/' \
-            -e 's/Whisper Files/Whisper Captions 2/g' \
-            -e 's/WhisperFiles/WhisperCaptions2/g' \
-            build_windows.ps1
-
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -m "Import standalone Whisper Captions 2 v2.2.0 sources"
-          git push origin HEAD:main
-          echo "Przeniesiono źródła, pliki binarne modelu VAD i ikonę."
 
       - name: Ustaw Java 17
         uses: actions/setup-java@v5
@@ -133,7 +68,7 @@ jobs:
         run: |
           ./gradlew --no-daemon clean test lint :app:assembleDebug :app:assembleRelease
 
-      - name: Podpisz Release kluczem AndroidBrama (jeśli sekrety są dostępne)
+      - name: Podpisz Release kluczem developerskim (wymagane cztery sekrety)
         shell: bash
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -142,11 +77,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [[ -z "$KEYSTORE_BASE64" ]]; then
-            echo "::warning::Klucz developerski nie jest jeszcze dostępny. APK pozostaje podpisany kluczem debugowym."
-            exit 0
-          fi
-          for name in KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
             if [[ -z "${!name}" ]]; then
               echo "::error::Brak sekretu podpisywania: $name"
               exit 1
@@ -188,8 +119,7 @@ jobs:
           fi
 
           cp "$signed" "$source"
-          echo "RELEASE_TAG=v2.2.0-signed" >> "$GITHUB_ENV"
-          echo "::notice::Release podpisany kluczem AndroidBrama; oddzielny tag v2.2.0-signed."
+          echo "::notice::Release v2.3.0 podpisany zweryfikowanym kluczem developerskim."
 
       - name: Przygotuj artefakty APK
         shell: bash
@@ -220,5 +150,5 @@ jobs:
             gh release create "$RELEASE_TAG" "$APK" \
               --target main \
               --title "Whisper Captions 2 $APP_VERSION" \
-              --notes "Samodzielna aplikacja Android: teleprompter z opcjami strojenia, nagrywanie MP4 z dźwiękiem, edycja i wypalanie napisów."
+              --notes "v2.3.0: automatyczne sprawdzanie nowszych wersji z GitHub Releases; bezpieczne pobieranie APK, weryfikacja SHA-256 i instalacja za zgodą użytkownika. Pozostałe funkcje: teleprompter, strojenie detektora, nagrywanie MP4, edycja napisów."
           fi

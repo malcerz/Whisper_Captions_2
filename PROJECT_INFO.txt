@@ -1,4 +1,4 @@
-Whisper Captions 2 v2.2.0 (Android, arm64-v8a)
+Whisper Captions 2 v2.3.0 (Android, arm64-v8a)
 Repository: malcerz/Whisper_Captions_2
 Android applicationId: pl.whisperfiles2
 Teleprompter with manually tuneable voice-activity word counter.
