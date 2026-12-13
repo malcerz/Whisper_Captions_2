@@ -194,17 +194,19 @@ final class UpdateManager {
             toast("Brak miejsca na zapis aktualizacji.");
             return;
         }
-        if (destination.isFile()) {
-            validateAndOffer(destination, release.digest);
-            return;
-        }
-
         long previous = preferences.getLong(ID, -1);
         if (previous != -1 && release.tag.equals(preferences.getString(TAG, ""))) {
             if (isDownloadActive(previous)) {
                 toast("Pobieranie aktualizacji już trwa.");
                 return;
             }
+        }
+
+        // DownloadManager tworzy plik przed zakończeniem pobierania.
+        // Nie weryfikuj ani nie kasuj częściowego APK.
+        if (destination.isFile()) {
+            validateAndOffer(destination, release.digest);
+            return;
         }
 
         try {
